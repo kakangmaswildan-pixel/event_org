@@ -1,0 +1,352 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile isolated per user ID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID." },
+        "name": { "type": "string", "description": "Full display name." },
+        "email": { "type": "string", "description": "Google account email." },
+        "photoUrl": { "type": "string", "description": "Profile photo URL." },
+        "active": { "type": "boolean", "description": "Whether account is active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "name", "email", "active", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Single EO organization workspace metadata.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Organization name." },
+        "ownerId": { "type": "string", "description": "Primary owner UID." },
+        "description": { "type": "string", "description": "Short organization tagline or notes." },
+        "memberUids": { "type": "array", "description": "Bounded list of active member UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["name", "ownerId", "memberUids", "createdAt", "updatedAt"]
+    },
+    "OrganizationMember": {
+      "title": "OrganizationMember",
+      "description": "Member entry with RBAC role inside the single EO organization.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Linked Firebase Auth UID or empty if internal roster member." },
+        "name": { "type": "string", "description": "Member name." },
+        "email": { "type": "string", "description": "Member email address." },
+        "phone": { "type": "string", "description": "Contact phone number." },
+        "role": { "type": "string", "enum": ["OWNER", "MANAGER", "STAFF", "FINANCE"], "description": "Assigned RBAC role." },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"], "description": "Membership status." },
+        "memberUids": { "type": "array", "description": "Authorized organization member UIDs." },
+        "joinedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "name", "email", "role", "status", "memberUids", "joinedAt", "updatedAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Client directory record managed internally by EO staff.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "createdBy", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Vendor": {
+      "title": "Vendor",
+      "description": "Internal vendor directory managed by EO team (no vendor login).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "service": { "type": "string" },
+        "contact": { "type": "string" },
+        "phone": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "service", "contact", "phone", "createdBy", "memberUids", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "EO equipment and inventory item.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "condition": { "type": "string", "enum": ["GOOD", "MAINTENANCE", "DAMAGED"] },
+        "availability": { "type": "string", "enum": ["AVAILABLE", "IN_USE", "RESERVED"] },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "quantity", "condition", "availability", "createdBy", "memberUids", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit log and real-time in-app notification feed entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "action", "entityType", "entityId", "summary", "memberUids", "timestamp"]
+    },
+    "EventProject": {
+      "title": "EventProject",
+      "description": "Core event project managed by the EO organization.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "managerId": { "type": "string" },
+        "managerName": { "type": "string" },
+        "eventDate": { "type": "string" },
+        "location": { "type": "string" },
+        "description": { "type": "string" },
+        "budget": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PLANNING", "PREPARATION", "LIVE", "COMPLETED", "ARCHIVED"] },
+        "liveModeActive": { "type": "boolean" },
+        "hasTransactions": { "type": "boolean" },
+        "memberUids": { "type": "array" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "managerId", "managerName", "eventDate", "location", "budget", "status", "liveModeActive", "hasTransactions", "memberUids", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EventTask": {
+      "title": "EventTask",
+      "description": "Operational task and checklist belonging to an event.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "eventName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "assignedTo": { "type": "string" },
+        "assignedToName": { "type": "string" },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "deadline": { "type": "string" },
+        "status": { "type": "string", "enum": ["TODO", "IN_PROGRESS", "DONE"] },
+        "checklist": { "type": "array" },
+        "completionNote": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "eventName", "title", "assignedTo", "assignedToName", "priority", "deadline", "status", "checklist", "memberUids", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RundownItem": {
+      "title": "RundownItem",
+      "description": "Scheduled activity inside an event rundown with Live Control status and revision tracking.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "activity": { "type": "string" },
+        "description": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "startMinutes": { "type": "integer" },
+        "endMinutes": { "type": "integer" },
+        "responsibleId": { "type": "string" },
+        "responsibleName": { "type": "string" },
+        "sequence": { "type": "integer" },
+        "status": { "type": "string", "enum": ["UPCOMING", "IN_PROGRESS", "COMPLETED", "DELAYED", "SKIPPED"] },
+        "revision": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "updatedBy": { "type": "string" },
+        "updatedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "activity", "startTime", "endTime", "startMinutes", "endMinutes", "responsibleId", "responsibleName", "sequence", "status", "revision", "memberUids", "updatedBy", "updatedByName", "createdAt", "updatedAt"]
+    },
+    "RundownHistory": {
+      "title": "RundownHistory",
+      "description": "Immutable history log for live rundown status transitions and edits.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "rundownItemId": { "type": "string" },
+        "activity": { "type": "string" },
+        "previousStatus": { "type": "string" },
+        "newStatus": { "type": "string" },
+        "note": { "type": "string" },
+        "changedBy": { "type": "string" },
+        "changedByName": { "type": "string" },
+        "revision": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "changedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "rundownItemId", "activity", "previousStatus", "newStatus", "changedBy", "changedByName", "revision", "memberUids", "changedAt"]
+    },
+    "TechnicalMeeting": {
+      "title": "TechnicalMeeting",
+      "description": "Technical meeting notes, decisions, and action items for an event.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "title": { "type": "string" },
+        "schedule": { "type": "string" },
+        "location": { "type": "string" },
+        "participants": { "type": "array" },
+        "decisions": { "type": "string" },
+        "actionItems": { "type": "array" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "COMPLETED", "CANCELLED"] },
+        "memberUids": { "type": "array" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "title", "schedule", "location", "participants", "decisions", "actionItems", "status", "memberUids", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EventTransaction": {
+      "title": "EventTransaction",
+      "description": "Internal financial transaction (income or expense) tied to an event.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "eventName": { "type": "string" },
+        "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
+        "category": { "type": "string" },
+        "amount": { "type": "integer" },
+        "description": { "type": "string" },
+        "date": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "PAID"] },
+        "receiptUri": { "type": "string" },
+        "receiptNote": { "type": "string" },
+        "auditNote": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "financeAccessUids": { "type": "array" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "eventName", "type", "category", "amount", "description", "date", "paymentStatus", "memberUids", "financeAccessUids", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EventVendor": {
+      "title": "EventVendor",
+      "description": "Vendor contract assignment for a specific event.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "vendorId": { "type": "string" },
+        "vendorName": { "type": "string" },
+        "service": { "type": "string" },
+        "contractValue": { "type": "integer" },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "DP_PAID", "PAID"] },
+        "notes": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "vendorId", "vendorName", "service", "contractValue", "paymentStatus", "memberUids", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EventDocument": {
+      "title": "EventDocument",
+      "description": "Document reference or requirements record attached to an event.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "title": { "type": "string" },
+        "docType": { "type": "string" },
+        "fileUrl": { "type": "string" },
+        "notes": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "title", "docType", "memberUids", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user private profile document."
+    },
+    "/organization/main": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Single EO organization workspace configuration."
+    },
+    "/organization/main/members/{memberId}": {
+      "schema": { "$ref": "#/entities/OrganizationMember" },
+      "description": "Members and RBAC roles within the EO organization."
+    },
+    "/organization/main/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Internal client directory."
+    },
+    "/organization/main/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/Vendor" },
+      "description": "Internal vendor directory."
+    },
+    "/organization/main/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "EO equipment and inventory."
+    },
+    "/organization/main/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Audit trail and in-app activity notifications."
+    },
+    "/organization/main/events/{eventId}": {
+      "schema": { "$ref": "#/entities/EventProject" },
+      "description": "Event projects managed by the organization."
+    },
+    "/organization/main/events/{eventId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/EventTask" },
+      "description": "Tasks and checklists scoped per event."
+    },
+    "/organization/main/events/{eventId}/rundown/{itemId}": {
+      "schema": { "$ref": "#/entities/RundownItem" },
+      "description": "Event rundown items with Live Control state."
+    },
+    "/organization/main/events/{eventId}/rundownHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/RundownHistory" },
+      "description": "Immutable live rundown change log."
+    },
+    "/organization/main/events/{eventId}/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/TechnicalMeeting" },
+      "description": "Technical meetings and decisions per event."
+    },
+    "/organization/main/events/{eventId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/EventTransaction" },
+      "description": "Income and expense transactions per event."
+    },
+    "/organization/main/events/{eventId}/vendors/{eventVendorId}": {
+      "schema": { "$ref": "#/entities/EventVendor" },
+      "description": "Vendor contract assignments per event."
+    },
+    "/organization/main/events/{eventId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/EventDocument" },
+      "description": "Event documentation and requirement notes."
+    }
+  }
+}

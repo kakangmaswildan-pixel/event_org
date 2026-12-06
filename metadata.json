@@ -1,0 +1,6 @@
+{
+  "name": "EO Manager",
+  "description": "Aplikasi manajemen operasional Event Organizer dengan kolaborasi tim real-time, Live Rundown Control, manajemen tugas, vendor, inventaris, dan keuangan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

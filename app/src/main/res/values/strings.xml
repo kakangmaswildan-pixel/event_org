@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">EO Manager</string>
+    <string name="app_tagline">Collaborative Event Management</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_events">Events</string>
+    <string name="nav_tasks">Tasks</string>
+    <string name="nav_finance">Finance</string>
+    <string name="nav_team">Team</string>
+
+    <!-- Auth -->
+    <string name="auth_title">EO Manager</string>
+    <string name="auth_subtitle">Kendali operasional acara, tim, keuangan, dan Live Rundown dalam satu ruang kerja organisasi.</string>
+    <string name="auth_google_button">Masuk dengan Google</string>
+    <string name="auth_signing_in">Menghubungkan akun Google…</string>
+    <string name="auth_feature_live">Live Rundown Real-Time</string>
+    <string name="auth_feature_team">Kolaborasi 4 Role Tim</string>
+    <string name="auth_feature_offline">Dukungan Offline + Room</string>
+
+    <!-- Common -->
+    <string name="action_save">Simpan</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_archive">Arsipkan</string>
+    <string name="action_add">Tambah</string>
+    <string name="action_see_all">Lihat semua</string>
+    <string name="action_load_sample">Muat Data Contoh</string>
+    <string name="action_sign_out">Keluar</string>
+    <string name="status_online">Online · Tersinkronisasi</string>
+    <string name="status_offline">Offline · Antrean Lokal</string>
+</resources>

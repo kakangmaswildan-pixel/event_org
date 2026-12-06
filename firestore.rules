@@ -1,0 +1,761 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Auth, Validation & RBAC Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidUidList(val) {
+      return val is list && val.size() >= 1 && val.size() <= 50 && val[0] is string;
+    }
+
+    function isBoundedStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email == 'kakangmaswildan@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function memberPath(uid) {
+      return /databases/$(database)/documents/organization/main/members/$(uid);
+    }
+
+    function orgPath() {
+      return /databases/$(database)/documents/organization/main;
+    }
+
+    function isActiveOrgMember() {
+      return isSignedIn() &&
+        exists(memberPath(request.auth.uid)) &&
+        get(memberPath(request.auth.uid)).data.status == 'ACTIVE';
+    }
+
+    function currentRole() {
+      return get(memberPath(request.auth.uid)).data.role;
+    }
+
+    function isOrgOwner() {
+      return isBootstrappedAdmin() || (isActiveOrgMember() && currentRole() == 'OWNER');
+    }
+
+    function isOwnerOrManager() {
+      return isBootstrappedAdmin() || (isActiveOrgMember() && currentRole() in ['OWNER', 'MANAGER']);
+    }
+
+    function isOwnerOrFinance() {
+      return isBootstrappedAdmin() || (isActiveOrgMember() && currentRole() in ['OWNER', 'FINANCE']);
+    }
+
+    function canViewFinance() {
+      return isBootstrappedAdmin() || (isActiveOrgMember() && currentRole() in ['OWNER', 'FINANCE', 'MANAGER']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Schema Validation Helpers (Anti-Update-Gap Blueprints)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        isOptionalString(data, 'photoUrl', 500) &&
+        data.active is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrganization(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        isOptionalString(data, 'description', 500) &&
+        isValidUidList(data.memberUids) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMember(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        isOptionalString(data, 'phone', 40) &&
+        data.role in ['OWNER', 'MANAGER', 'STAFF', 'FINANCE'] &&
+        data.status in ['ACTIVE', 'INACTIVE'] &&
+        isValidUidList(data.memberUids) &&
+        isValidTimestamp(data.joinedAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidClient(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 40 &&
+        isOptionalString(data, 'email', 150) &&
+        isOptionalString(data, 'address', 300) &&
+        isOptionalString(data, 'notes', 500) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidUidList(data.memberUids) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVendor(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data['service'] is string && data['service'].size() >= 1 && data['service'].size() <= 100 &&
+        data.contact is string && data.contact.size() >= 1 && data.contact.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 40 &&
+        isOptionalString(data, 'notes', 500) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidUidList(data.memberUids) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInventory(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.quantity is int && data.quantity >= 0 && data.quantity <= 100000 &&
+        data.condition in ['GOOD', 'MAINTENANCE', 'DAMAGED'] &&
+        data.availability in ['AVAILABLE', 'IN_USE', 'RESERVED'] &&
+        isOptionalString(data, 'notes', 500) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidUidList(data.memberUids) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidActivityLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 60 &&
+        data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
+        data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+        isValidUidList(data.memberUids) &&
+        isValidTimestamp(data.timestamp);
+    }
+
+    function isValidEvent(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 150 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        isOptionalString(data, 'clientId', 128) &&
+        isOptionalString(data, 'clientName', 120) &&
+        data.managerId is string && data.managerId.size() >= 1 && data.managerId.size() <= 128 &&
+        data.managerName is string && data.managerName.size() >= 1 && data.managerName.size() <= 100 &&
+        data.eventDate is string && data.eventDate.size() >= 4 && data.eventDate.size() <= 40 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 200 &&
+        isOptionalString(data, 'description', 1000) &&
+        data.budget is int && data.budget >= 0 && data.budget <= 100000000000 &&
+        data.status in ['PLANNING', 'PREPARATION', 'LIVE', 'COMPLETED', 'ARCHIVED'] &&
+        data.liveModeActive is bool &&
+        (!data.liveModeActive || data.status in ['PREPARATION', 'LIVE']) &&
+        data.hasTransactions is bool &&
+        isValidUidList(data.memberUids) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTask(data, eventId) {
+      return data.eventId == eventId &&
+        data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 150 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 150 &&
+        isOptionalString(data, 'description', 1000) &&
+        data.assignedTo is string && data.assignedTo.size() >= 1 && data.assignedTo.size() <= 128 &&
+        data.assignedToName is string && data.assignedToName.size() >= 1 && data.assignedToName.size() <= 100 &&
+        data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] &&
+        data.deadline is string && data.deadline.size() >= 1 && data.deadline.size() <= 40 &&
+        data.status in ['TODO', 'IN_PROGRESS', 'DONE'] &&
+        isBoundedStringList(data.checklist, 25) &&
+        isOptionalString(data, 'completionNote', 500) &&
+        isValidUidList(data.memberUids) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRundownItem(data, eventId) {
+      return data.eventId == eventId &&
+        data.activity is string && data.activity.size() >= 2 && data.activity.size() <= 150 &&
+        isOptionalString(data, 'description', 600) &&
+        data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 16 &&
+        data.endTime is string && data.endTime.size() >= 4 && data.endTime.size() <= 16 &&
+        data.startMinutes is int && data.startMinutes >= 0 && data.startMinutes < 1440 &&
+        data.endMinutes is int && data.endMinutes > data.startMinutes && data.endMinutes <= 1440 &&
+        data.responsibleId is string && data.responsibleId.size() >= 1 && data.responsibleId.size() <= 128 &&
+        data.responsibleName is string && data.responsibleName.size() >= 1 && data.responsibleName.size() <= 100 &&
+        data.sequence is int && data.sequence >= 0 && data.sequence <= 1000 &&
+        data.status in ['UPCOMING', 'IN_PROGRESS', 'COMPLETED', 'DELAYED', 'SKIPPED'] &&
+        data.revision is int && data.revision >= 1 && data.revision <= 10000 &&
+        isValidUidList(data.memberUids) &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRundownHistory(data, eventId) {
+      return data.eventId == eventId &&
+        data.rundownItemId is string && data.rundownItemId.size() >= 1 && data.rundownItemId.size() <= 128 &&
+        data.activity is string && data.activity.size() >= 1 && data.activity.size() <= 150 &&
+        data.previousStatus in ['UPCOMING', 'IN_PROGRESS', 'COMPLETED', 'DELAYED', 'SKIPPED'] &&
+        data.newStatus in ['UPCOMING', 'IN_PROGRESS', 'COMPLETED', 'DELAYED', 'SKIPPED'] &&
+        isOptionalString(data, 'note', 400) &&
+        data.changedBy is string && data.changedBy.size() >= 1 && data.changedBy.size() <= 128 &&
+        data.changedByName is string && data.changedByName.size() >= 1 && data.changedByName.size() <= 100 &&
+        data.revision is int && data.revision >= 1 && data.revision <= 10000 &&
+        isValidUidList(data.memberUids) &&
+        isValidTimestamp(data.changedAt);
+    }
+
+    function isValidMeeting(data, eventId) {
+      return data.eventId == eventId &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 150 &&
+        data.schedule is string && data.schedule.size() >= 3 && data.schedule.size() <= 60 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 150 &&
+        isBoundedStringList(data.participants, 30) &&
+        data.decisions is string && data.decisions.size() <= 2000 &&
+        isBoundedStringList(data.actionItems, 30) &&
+        data.status in ['SCHEDULED', 'COMPLETED', 'CANCELLED'] &&
+        isValidUidList(data.memberUids) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data, eventId) {
+      return data.eventId == eventId &&
+        data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 150 &&
+        data.type in ['INCOME', 'EXPENSE'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.amount is int && data.amount > 0 && data.amount <= 100000000000 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 400 &&
+        data.date is string && data.date.size() >= 4 && data.date.size() <= 40 &&
+        data.paymentStatus in ['PENDING', 'APPROVED', 'PAID'] &&
+        isOptionalString(data, 'receiptUri', 500) &&
+        isOptionalString(data, 'receiptNote', 300) &&
+        isOptionalString(data, 'auditNote', 500) &&
+        isValidUidList(data.memberUids) &&
+        isValidUidList(data.financeAccessUids) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEventVendor(data, eventId) {
+      return data.eventId == eventId &&
+        data.vendorId is string && data.vendorId.size() >= 1 && data.vendorId.size() <= 128 &&
+        data.vendorName is string && data.vendorName.size() >= 1 && data.vendorName.size() <= 120 &&
+        data['service'] is string && data['service'].size() >= 1 && data['service'].size() <= 100 &&
+        data.contractValue is int && data.contractValue >= 0 && data.contractValue <= 100000000000 &&
+        data.paymentStatus in ['UNPAID', 'DP_PAID', 'PAID'] &&
+        isOptionalString(data, 'notes', 500) &&
+        isValidUidList(data.memberUids) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEventDocument(data, eventId) {
+      return data.eventId == eventId &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 150 &&
+        data.docType is string && data.docType.size() >= 1 && data.docType.size() <= 60 &&
+        isOptionalString(data, 'fileUrl', 500) &&
+        isOptionalString(data, 'notes', 1000) &&
+        isValidUidList(data.memberUids) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. User Profiles (Strict Self-Only PII Isolation)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'name', 'email', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'email', 'photoUrl', 'active', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'photoUrl', 'active', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Single EO Organization Workspace (/organization/main)
+    // -------------------------------------------------------------------------
+    match /organization/main {
+      // Allow checking existence during first-time bootstrap, or reading as active org member
+      allow get: if isSignedIn() && (resource == null || request.auth.uid in existing().memberUids || isActiveOrgMember());
+      allow list: if false;
+
+      // First user creates the single organization and becomes Owner
+      allow create: if isSignedIn() &&
+        !exists(orgPath()) &&
+        incoming().ownerId == request.auth.uid &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().keys().hasAll(['name', 'ownerId', 'memberUids', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'ownerId', 'description', 'memberUids', 'createdAt', 'updatedAt']) &&
+        isValidOrganization(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidOrganization(incoming()) &&
+        isOrgOwner() &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'memberUids', 'updatedAt']);
+
+      allow delete: if false;
+
+      // -----------------------------------------------------------------------
+      // 2a. Organization Members & RBAC Roles
+      // -----------------------------------------------------------------------
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(memberId) &&
+          (memberId == request.auth.uid || (resource != null && request.auth.uid in existing().memberUids && isOwnerOrManager()));
+
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(memberId) &&
+          incoming().keys().hasAll(['userId', 'name', 'email', 'role', 'status', 'memberUids', 'joinedAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'email', 'phone', 'role', 'status', 'memberUids', 'joinedAt', 'updatedAt']) &&
+          isValidMember(incoming()) &&
+          request.auth.uid in incoming().memberUids &&
+          (
+            // Bootstrap: first owner creates own OWNER membership alongside /organization/main
+            (memberId == request.auth.uid &&
+              incoming().userId == request.auth.uid &&
+              incoming().role == 'OWNER' &&
+              incoming().status == 'ACTIVE' &&
+              existsAfter(orgPath()) &&
+              getAfter(orgPath()).data.ownerId == request.auth.uid) ||
+            // Existing Owner adds team members
+            isOrgOwner()
+          );
+
+        allow update: if isSignedIn() &&
+          isValidId(memberId) &&
+          isValidMember(incoming()) &&
+          incoming().joinedAt == existing().joinedAt &&
+          (
+            (isOrgOwner() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'role', 'status', 'memberUids', 'updatedAt'])) ||
+            (memberId == request.auth.uid &&
+              incoming().role == existing().role &&
+              incoming().status == existing().status &&
+              incoming().userId == existing().userId &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'updatedAt']))
+          );
+
+        allow delete: if isSignedIn() && isValidId(memberId) && isOrgOwner() && memberId != request.auth.uid;
+      }
+
+      // -----------------------------------------------------------------------
+      // 2b. Clients Directory
+      // -----------------------------------------------------------------------
+      match /clients/{clientId} {
+        allow get: if isSignedIn() && isValidId(clientId) && request.auth.uid in existing().memberUids && isActiveOrgMember();
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(clientId) &&
+          incoming().createdBy == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['name', 'phone', 'createdBy', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['name', 'phone', 'email', 'address', 'notes', 'createdBy', 'memberUids', 'createdAt', 'updatedAt']) &&
+          isValidClient(incoming()) &&
+          isOwnerOrManager();
+
+        allow update: if isSignedIn() &&
+          isValidId(clientId) &&
+          isValidClient(incoming()) &&
+          isOwnerOrManager() &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'address', 'notes', 'memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(clientId) && isOwnerOrManager();
+      }
+
+      // -----------------------------------------------------------------------
+      // 2c. Internal Vendors Directory
+      // -----------------------------------------------------------------------
+      match /vendors/{vendorId} {
+        allow get: if isSignedIn() && isValidId(vendorId) && request.auth.uid in existing().memberUids && isActiveOrgMember();
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(vendorId) &&
+          incoming().createdBy == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['name', 'service', 'contact', 'phone', 'createdBy', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['name', 'service', 'contact', 'phone', 'notes', 'createdBy', 'memberUids', 'createdAt', 'updatedAt']) &&
+          isValidVendor(incoming()) &&
+          isOwnerOrManager();
+
+        allow update: if isSignedIn() &&
+          isValidId(vendorId) &&
+          isValidVendor(incoming()) &&
+          isOwnerOrManager() &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'service', 'contact', 'phone', 'notes', 'memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(vendorId) && isOwnerOrManager();
+      }
+
+      // -----------------------------------------------------------------------
+      // 2d. Inventory Items
+      // -----------------------------------------------------------------------
+      match /inventory/{itemId} {
+        allow get: if isSignedIn() && isValidId(itemId) && request.auth.uid in existing().memberUids && isActiveOrgMember();
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(itemId) &&
+          incoming().createdBy == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['name', 'category', 'quantity', 'condition', 'availability', 'createdBy', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['name', 'category', 'quantity', 'condition', 'availability', 'notes', 'createdBy', 'memberUids', 'createdAt', 'updatedAt']) &&
+          isValidInventory(incoming()) &&
+          isOwnerOrManager();
+
+        allow update: if isSignedIn() &&
+          isValidId(itemId) &&
+          isValidInventory(incoming()) &&
+          isOwnerOrManager() &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'quantity', 'condition', 'availability', 'notes', 'memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(itemId) && isOwnerOrManager();
+      }
+
+      // -----------------------------------------------------------------------
+      // 2e. Activity Logs & In-App Notification Feed (Append-Only Audit Trail)
+      // -----------------------------------------------------------------------
+      match /activityLogs/{logId} {
+        allow get: if isSignedIn() && isValidId(logId) && request.auth.uid in existing().memberUids && isActiveOrgMember();
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(logId) &&
+          incoming().userId == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['userId', 'userName', 'action', 'entityType', 'entityId', 'summary', 'memberUids', 'timestamp']) &&
+          incoming().keys().hasOnly(['userId', 'userName', 'action', 'entityType', 'entityId', 'summary', 'memberUids', 'timestamp']) &&
+          isValidActivityLog(incoming()) &&
+          isActiveOrgMember();
+
+        allow update, delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // 2f. Event Projects & Subcollections
+      // -----------------------------------------------------------------------
+      match /events/{eventId} {
+        allow get: if isSignedIn() && isValidId(eventId) && request.auth.uid in existing().memberUids && isActiveOrgMember();
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(eventId) &&
+          incoming().createdBy == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['name', 'category', 'managerId', 'managerName', 'eventDate', 'location', 'budget', 'status', 'liveModeActive', 'hasTransactions', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['name', 'category', 'clientId', 'clientName', 'managerId', 'managerName', 'eventDate', 'location', 'description', 'budget', 'status', 'liveModeActive', 'hasTransactions', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+          isValidEvent(incoming()) &&
+          isOwnerOrManager();
+
+        allow update: if isSignedIn() &&
+          isValidId(eventId) &&
+          isValidEvent(incoming()) &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Owner & Manager full event editing & live mode control
+            (isOwnerOrManager() &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'category', 'clientId', 'clientName', 'managerId', 'managerName',
+                'eventDate', 'location', 'description', 'budget', 'status', 'liveModeActive',
+                'hasTransactions', 'memberUids', 'updatedAt'
+              ])) ||
+            // Finance can update budget or mark hasTransactions when logging transactions
+            (isOwnerOrFinance() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['budget', 'hasTransactions', 'updatedAt']))
+          );
+
+        // BR-11: Permanent delete forbidden if event has transaction history (must archive)
+        allow delete: if isSignedIn() &&
+          isValidId(eventId) &&
+          isOrgOwner() &&
+          existing().hasTransactions == false;
+
+        // --- Subcollection: Tasks ---
+        match /tasks/{taskId} {
+          allow get: if isSignedIn() && isValidId(eventId) && isValidId(taskId) &&
+            request.auth.uid in existing().memberUids && isActiveOrgMember();
+          allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+          allow create: if isSignedIn() &&
+            isValidId(eventId) && isValidId(taskId) &&
+            incoming().createdBy == request.auth.uid &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().keys().hasAll(['eventId', 'eventName', 'title', 'assignedTo', 'assignedToName', 'priority', 'deadline', 'status', 'checklist', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['eventId', 'eventName', 'title', 'description', 'assignedTo', 'assignedToName', 'priority', 'deadline', 'status', 'checklist', 'completionNote', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+            isValidTask(incoming(), eventId) &&
+            exists(/databases/$(database)/documents/organization/main/events/$(eventId)) &&
+            isOwnerOrManager();
+
+          allow update: if isSignedIn() &&
+            isValidId(eventId) && isValidId(taskId) &&
+            isValidTask(incoming(), eventId) &&
+            incoming().eventId == existing().eventId &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            (
+              // Tier 1: Owner & Event Manager can edit all task fields
+              (isOwnerOrManager() &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'title', 'description', 'assignedTo', 'assignedToName', 'priority',
+                  'deadline', 'status', 'checklist', 'completionNote', 'memberUids', 'updatedAt'
+                ])) ||
+              // Tier 2 (BR-03): Assigned Staff can update status, checklist, and completionNote only
+              (isActiveOrgMember() &&
+                existing().assignedTo == request.auth.uid &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checklist', 'completionNote', 'updatedAt']))
+            );
+
+          allow delete: if isSignedIn() && isValidId(eventId) && isValidId(taskId) && isOwnerOrManager();
+        }
+
+        // --- Subcollection: Live Rundown Items ---
+        match /rundown/{itemId} {
+          allow get: if isSignedIn() && isValidId(eventId) && isValidId(itemId) &&
+            request.auth.uid in existing().memberUids && isActiveOrgMember();
+          allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+          allow create: if isSignedIn() &&
+            isValidId(eventId) && isValidId(itemId) &&
+            incoming().updatedBy == request.auth.uid &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().keys().hasAll(['eventId', 'activity', 'startTime', 'endTime', 'startMinutes', 'endMinutes', 'responsibleId', 'responsibleName', 'sequence', 'status', 'revision', 'memberUids', 'updatedBy', 'updatedByName', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['eventId', 'activity', 'description', 'startTime', 'endTime', 'startMinutes', 'endMinutes', 'responsibleId', 'responsibleName', 'sequence', 'status', 'revision', 'memberUids', 'updatedBy', 'updatedByName', 'createdAt', 'updatedAt']) &&
+            isValidRundownItem(incoming(), eventId) &&
+            exists(/databases/$(database)/documents/organization/main/events/$(eventId)) &&
+            isOwnerOrManager();
+
+          allow update: if isSignedIn() &&
+            isValidId(eventId) && isValidId(itemId) &&
+            isValidRundownItem(incoming(), eventId) &&
+            incoming().eventId == existing().eventId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedBy == request.auth.uid &&
+            incoming().revision >= existing().revision &&
+            isOwnerOrManager() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'activity', 'description', 'startTime', 'endTime', 'startMinutes', 'endMinutes',
+              'responsibleId', 'responsibleName', 'sequence', 'status', 'revision',
+              'updatedBy', 'updatedByName', 'memberUids', 'updatedAt'
+            ]);
+
+          allow delete: if isSignedIn() && isValidId(eventId) && isValidId(itemId) && isOwnerOrManager();
+        }
+
+        // --- Subcollection: Rundown History (BR-07 & BR-08 Append-Only Audit) ---
+        match /rundownHistory/{historyId} {
+          allow get: if isSignedIn() && isValidId(eventId) && isValidId(historyId) &&
+            request.auth.uid in existing().memberUids && isActiveOrgMember();
+          allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+          allow create: if isSignedIn() &&
+            isValidId(eventId) && isValidId(historyId) &&
+            incoming().changedBy == request.auth.uid &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().keys().hasAll(['eventId', 'rundownItemId', 'activity', 'previousStatus', 'newStatus', 'changedBy', 'changedByName', 'revision', 'memberUids', 'changedAt']) &&
+            incoming().keys().hasOnly(['eventId', 'rundownItemId', 'activity', 'previousStatus', 'newStatus', 'note', 'changedBy', 'changedByName', 'revision', 'memberUids', 'changedAt']) &&
+            isValidRundownHistory(incoming(), eventId) &&
+            isOwnerOrManager();
+
+          allow update, delete: if false;
+        }
+
+        // --- Subcollection: Technical Meetings ---
+        match /meetings/{meetingId} {
+          allow get: if isSignedIn() && isValidId(eventId) && isValidId(meetingId) &&
+            request.auth.uid in existing().memberUids && isActiveOrgMember();
+          allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+          allow create: if isSignedIn() &&
+            isValidId(eventId) && isValidId(meetingId) &&
+            incoming().createdBy == request.auth.uid &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().keys().hasAll(['eventId', 'title', 'schedule', 'location', 'participants', 'decisions', 'actionItems', 'status', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['eventId', 'title', 'schedule', 'location', 'participants', 'decisions', 'actionItems', 'status', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+            isValidMeeting(incoming(), eventId) &&
+            exists(/databases/$(database)/documents/organization/main/events/$(eventId)) &&
+            isOwnerOrManager();
+
+          allow update: if isSignedIn() &&
+            isValidId(eventId) && isValidId(meetingId) &&
+            isValidMeeting(incoming(), eventId) &&
+            incoming().eventId == existing().eventId &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            isOwnerOrManager() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'schedule', 'location', 'participants', 'decisions',
+              'actionItems', 'status', 'memberUids', 'updatedAt'
+            ]);
+
+          allow delete: if isSignedIn() && isValidId(eventId) && isValidId(meetingId) && isOwnerOrManager();
+        }
+
+        // --- Subcollection: Event Transactions (Finance & Owner Access) ---
+        match /transactions/{transactionId} {
+          allow get: if isSignedIn() && isValidId(eventId) && isValidId(transactionId) &&
+            request.auth.uid in existing().financeAccessUids && canViewFinance();
+          allow list: if isSignedIn() && request.auth.uid in resource.data.financeAccessUids;
+
+          allow create: if isSignedIn() &&
+            isValidId(eventId) && isValidId(transactionId) &&
+            incoming().createdBy == request.auth.uid &&
+            request.auth.uid in incoming().memberUids &&
+            request.auth.uid in incoming().financeAccessUids &&
+            incoming().keys().hasAll(['eventId', 'eventName', 'type', 'category', 'amount', 'description', 'date', 'paymentStatus', 'memberUids', 'financeAccessUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['eventId', 'eventName', 'type', 'category', 'amount', 'description', 'date', 'paymentStatus', 'receiptUri', 'receiptNote', 'auditNote', 'memberUids', 'financeAccessUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+            isValidTransaction(incoming(), eventId) &&
+            exists(/databases/$(database)/documents/organization/main/events/$(eventId)) &&
+            isOwnerOrFinance();
+
+          // BR-10: Approved/Paid expenses cannot be modified without an auditNote
+          allow update: if isSignedIn() &&
+            isValidId(eventId) && isValidId(transactionId) &&
+            isValidTransaction(incoming(), eventId) &&
+            incoming().eventId == existing().eventId &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            isOwnerOrFinance() &&
+            (
+              !(existing().type == 'EXPENSE' && existing().paymentStatus in ['APPROVED', 'PAID']) ||
+              ('auditNote' in incoming() && incoming().auditNote is string && incoming().auditNote.size() >= 3)
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'category', 'amount', 'description', 'date', 'paymentStatus',
+              'receiptUri', 'receiptNote', 'auditNote', 'memberUids', 'financeAccessUids', 'updatedAt'
+            ]);
+
+          // Approved/Paid expenses cannot be deleted; only Owner/Finance can delete PENDING items
+          allow delete: if isSignedIn() &&
+            isValidId(eventId) && isValidId(transactionId) &&
+            isOwnerOrFinance() &&
+            existing().paymentStatus == 'PENDING';
+        }
+
+        // --- Subcollection: Event Vendor Contracts ---
+        match /vendors/{eventVendorId} {
+          allow get: if isSignedIn() && isValidId(eventId) && isValidId(eventVendorId) &&
+            request.auth.uid in existing().memberUids && isActiveOrgMember();
+          allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+          allow create: if isSignedIn() &&
+            isValidId(eventId) && isValidId(eventVendorId) &&
+            incoming().createdBy == request.auth.uid &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().keys().hasAll(['eventId', 'vendorId', 'vendorName', 'service', 'contractValue', 'paymentStatus', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['eventId', 'vendorId', 'vendorName', 'service', 'contractValue', 'paymentStatus', 'notes', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+            isValidEventVendor(incoming(), eventId) &&
+            exists(/databases/$(database)/documents/organization/main/events/$(eventId)) &&
+            isOwnerOrManager();
+
+          allow update: if isSignedIn() &&
+            isValidId(eventId) && isValidId(eventVendorId) &&
+            isValidEventVendor(incoming(), eventId) &&
+            incoming().eventId == existing().eventId &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            (isOwnerOrManager() || isOwnerOrFinance()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'vendorName', 'service', 'contractValue', 'paymentStatus', 'notes', 'memberUids', 'updatedAt'
+            ]);
+
+          allow delete: if isSignedIn() && isValidId(eventId) && isValidId(eventVendorId) && isOwnerOrManager();
+        }
+
+        // --- Subcollection: Event Documents ---
+        match /documents/{docId} {
+          allow get: if isSignedIn() && isValidId(eventId) && isValidId(docId) &&
+            request.auth.uid in existing().memberUids && isActiveOrgMember();
+          allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+          allow create: if isSignedIn() &&
+            isValidId(eventId) && isValidId(docId) &&
+            incoming().createdBy == request.auth.uid &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().keys().hasAll(['eventId', 'title', 'docType', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['eventId', 'title', 'docType', 'fileUrl', 'notes', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+            isValidEventDocument(incoming(), eventId) &&
+            exists(/databases/$(database)/documents/organization/main/events/$(eventId)) &&
+            isOwnerOrManager();
+
+          allow update: if isSignedIn() &&
+            isValidId(eventId) && isValidId(docId) &&
+            isValidEventDocument(incoming(), eventId) &&
+            incoming().eventId == existing().eventId &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            isOwnerOrManager() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'docType', 'fileUrl', 'notes', 'memberUids', 'updatedAt'
+            ]);
+
+          allow delete: if isSignedIn() && isValidId(eventId) && isValidId(docId) && isOwnerOrManager();
+        }
+      }
+    }
+  }
+}
