@@ -26,10 +26,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_MANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDK_MANAGER" ]; then
+            yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
+          fi
+
       - name: Prepare debug keystore
         run: |
           if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
           else
             keytool -genkeypair -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
@@ -58,6 +65,8 @@ jobs:
       - name: Publish Public GitHub Release (Latest)
         if: "!startsWith(github.ref, 'refs/tags/v')"
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: latest
           name: EO Manager — Latest APK
@@ -65,12 +74,14 @@ jobs:
             Build otomatis terbaru dari aplikasi Android **EO Manager**.
             Unduh `EO-Manager-debug.apk` di bawah ini untuk langsung menginstal di perangkat Android Anda.
           files: dist/EO-Manager-debug.apk
-          make_latest: true
+          make_latest: "true"
 
       - name: Publish Public GitHub Release (Version Tag)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           files: dist/EO-Manager-debug.apk
           generate_release_notes: true
-          make_latest: true
+          make_latest: "true"
