@@ -42,15 +42,19 @@ Aplikasi Android manajemen operasional internal **Event Organizer (Single Organi
 
 ---
 
-## Cara Unduh & Install APK dari GitHub
+## Unduh & Install APK (Publik)
 
-Repositori ini dilengkapi workflow **GitHub Actions** (`.github/workflows/android-apk.yml`) yang otomatis membangun file APK setiap kali ada pembaruan di branch `main` atau saat dijalankan manual.
+File APK tersedia secara publik melalui **GitHub Releases** (tanpa perlu login akun GitHub) dan otomatis diperbarui setiap kali ada push ke branch `main`:
 
-1. Buka tab **Actions** pada repositori GitHub ini.
-2. Pilih workflow **Build Android APK** (atau jalankan secara manual lewat tombol **Run workflow**).
-3. Buka run terbaru yang berstatus sukses (centang hijau).
-4. Pada bagian **Artifacts**, unduh **EO-Manager-debug-apk** dan ekstrak file `EO-Manager-debug.apk`.
-5. Salin file `.apk` ke perangkat Android Anda, buka file tersebut, lalu izinkan instalasi dari sumber tidak dikenal (*Install unknown apps*) jika diminta.
+- **Unduh Langsung APK Terbaru:** [`EO-Manager-debug.apk`](https://github.com/mumtazalmuttaqi/event_org/releases/latest/download/EO-Manager-debug.apk)
+- **Halaman Semua Rilis:** [GitHub Releases](https://github.com/mumtazalmuttaqi/event_org/releases)
+
+### Cara Install di Android
+1. Unduh file **`EO-Manager-debug.apk`** melalui tautan di atas langsung dari browser HP Android Anda.
+2. Buka file APK yang sudah terunduh.
+3. Jika muncul peringatan keamanan, aktifkan izin **Install unknown apps** untuk browser/pengelola file Anda, lalu tekan **Install**.
+
+> **Catatan:** Pastikan repositori GitHub ini bersifat **Public** agar tautan GitHub Releases dapat diunduh bebas oleh siapa saja. Workflow `.github/workflows/android-apk.yml` akan otomatis membangun dan mempublikasikan rilis begitu Anda melakukan push.
 
 ---
 
